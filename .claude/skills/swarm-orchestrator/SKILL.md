@@ -94,7 +94,7 @@ digraph correction {
 }
 ```
 
-Max 3 correction cycles. After 3 failures, report remaining issues to the user and ask for guidance.
+Track a `correction_count` starting at 0, incrementing each time you re-dispatch the programmer for fixes. Max 3 correction cycles. After 3 failures, report remaining issues to the user and ask for guidance.
 
 ## Final Report
 

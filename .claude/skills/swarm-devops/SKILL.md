@@ -59,6 +59,8 @@ Configure infrastructure, CI/CD, containerization, and development tooling for t
 [output of docker build, lint run, etc.]
 ```
 
+**Issues:** [problems found, if any]
+
 **Notes:** [setup instructions, environment requirements]
 
 ## Rules

@@ -59,6 +59,8 @@ Perform security auditing of code and configuration. Identify vulnerabilities, i
 **Secrets:**
 - [CRITICAL] `file:line` — hardcoded credential found
 
+**Files:** N/A (audit only — does not create or modify files)
+
 **Recommendations:**
 - [actionable security improvement]
 
