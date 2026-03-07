@@ -158,6 +158,7 @@ Before invoking, compile a **consolidated summary** and present it as text in th
 - **Tester:** [status] — [test count, pass/fail]
 - **Reviewer:** [status] — [issues found/resolved]
 - **Security:** [status] — [vulnerabilities found/resolved]
+- **DevOps:** [status] — [infra configured] (if applicable)
 
 ### All Files Changed
 - `path/to/file` — [purpose]
@@ -173,8 +174,9 @@ Then invoke the documenter skill. It will see this summary plus the full convers
 When any agent reports `NEEDS_FIXES`:
 
 1. Check `correction_count` (starts at 0, max 3)
-2. If under limit, dispatch **programmer** with correction context
+2. If under limit, **increment `correction_count`** and dispatch **programmer** with correction context
 3. Then re-dispatch the **reporting agent** to verify
+4. If the reporting agent returns SUCCESS, continue the flow. If NEEDS_FIXES again, go back to step 1.
 
 ### Correction Context for Programmer
 
