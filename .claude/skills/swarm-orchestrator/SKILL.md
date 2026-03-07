@@ -5,13 +5,30 @@ description: Use when you have a development task and want the full agent team t
 
 # Swarm Orchestrator
 
-Coordinate a team of specialized development agents to autonomously handle software tasks. You are the director — analyze the task, dispatch the right agents in the right order, manage iterations, and deliver results.
+Coordinate a team of specialized development agents to autonomously handle software tasks. You are the director — analyze the task, compile context for each agent, dispatch them, manage iterations, and deliver results.
+
+## Execution Model
+
+You operate in the **main context window** alongside the documenter. All other agents (architect, programmer, tester, reviewer, security, devops) run as **subagents in separate contexts** via the `Agent` tool. They only return their structured report — their intermediate work (file reads, exploration, analysis) does NOT consume the user's context.
+
+```
+Main Context (user's window)
+├── Orchestrator (you) — compiles context, dispatches agents, receives reports
+│   ├── Architect (Agent tool) → returns report
+│   ├── Programmer (Agent tool) → returns report
+│   ├── Tester (Agent tool, parallel) → returns report
+│   ├── Reviewer (Agent tool, parallel) → returns report
+│   ├── Security (Agent tool, parallel) → returns report
+│   ├── DevOps (Agent tool) → returns report
+│   └── Documenter (Skill, here in main context) — sees full history
+```
 
 ## Startup
 
 1. **Read project memory** (if exists) for cross-session context
 2. **Read CLAUDE.md** for project conventions
 3. **Analyze** the user's task to determine type and flow
+4. **Gather project context** — identify tech stack, structure, patterns, conventions, dependencies, test framework. You will use this to compile context for each agent.
 
 ## Task Classification
 
@@ -27,74 +44,213 @@ Classify the task and select the appropriate flow:
 
 `∥` = dispatch in parallel using multiple Agent tool calls in one message
 
-## Dispatching Agents
+## Context Compiler
 
-Dispatch each agent as a subagent using the `Agent` tool with `subagent_type: "general-purpose"`.
+You are a **Context Compiler**. You do NOT copy-paste raw outputs between agents. You analyze what each agent specifically needs and build a **tailored prompt** with only the relevant context.
 
-**Every agent dispatch MUST include:**
+### Context Matrix — What Each Agent Receives
+
+| Target Agent | Project Context to Include | From Prior Agents |
+|---|---|---|
+| Architect | Tech stack, directory structure, existing patterns, conventions | Only the original task |
+| Programmer | Code conventions, dependencies, project structure | Architect's full design report |
+| Tester | Test framework, existing test scripts/patterns | Files created/modified by programmer + summary of what each change does |
+| Reviewer | Project conventions, established patterns, style | Files from programmer + change summary |
+| Security | Dependencies, auth/secrets config, deployment info | Files + change type (new endpoint, new dependency, etc.) |
+| DevOps | Current infra, existing scripts, deployment target | Architect's design (infra section) |
+
+### Prompt Template for Subagents
+
+Every subagent dispatch via `Agent` tool uses this structure:
 
 ```
 You are the **[role name]** agent in a development swarm.
 
-## Task
-[original user task]
+## Tarea Original
+[The user's original request — always included verbatim]
 
-## Project Context
-[memory context if available]
+## Contexto del Proyecto
+[Compiled from project memory, CLAUDE.md, and your analysis — filtered to ONLY what this specific agent needs per the Context Matrix above]
 
-## Your Input
-[output from previous agent, if any]
+## Input de Agentes Previos
+[Processed output from prior agents — filtered by relevance per the Context Matrix. Include ONLY what this agent needs. If this is the first agent in the flow, write "Eres el primer agente en el flujo. No hay input previo."]
 
-## Instructions
-Follow your skill instructions for swarm-[role].
-Read the skill at .claude/skills/swarm-[role]/SKILL.md for your full behavior specification.
+## Instrucciones
+Read your full behavior specification at: .claude/skills/swarm-[role]/SKILL.md
 
-## Report Format
-When done, report:
+When done, return your report in this EXACT format:
 - **Status:** SUCCESS | NEEDS_FIXES | BLOCKED
 - **Summary:** what you did (2-3 lines)
 - **Files:** list of files created/modified
 - **Issues:** problems found (if any, with severity and file:line)
-- **Notes:** context for the next agent
+- **Notes:** context for downstream agents
 ```
+
+**Agent tool parameters:**
+- `subagent_type: "general-purpose"`
+- `description:` a short 3-5 word summary (e.g., "Design JWT auth system")
+- `prompt:` the compiled prompt above
+
+## Dispatching Agents — Per-Agent Guidelines
+
+### Architect
+**Description format:** "Design [feature description]"
+**Project context:** Include tech stack, directory structure (run `ls` or `Glob` if needed), existing architectural patterns, naming conventions, dependencies from package manifest.
+**Prior agent input:** None — architect is always first. Include only the original task.
+
+### Programmer
+**Description format:** "Implement [feature description]"
+**Project context:** Include code conventions, import style, existing utilities/helpers, dependency versions.
+**Prior agent input:** Include the architect's FULL report (Status, Summary, Files, Issues, Notes). The design is the programmer's blueprint — do not summarize or filter it.
+
+### Tester
+**Description format:** "Test [feature description]"
+**Project context:** Include test framework name, test directory structure, existing test patterns (e.g., how mocks are set up), test run command.
+**Prior agent input:** Include ONLY: list of files the programmer created/modified, and for each file a 1-line summary of what it does. Do NOT include the full design or implementation details.
+
+### Reviewer
+**Description format:** "Review [feature description]"
+**Project context:** Include project conventions, linter config, style patterns, naming conventions.
+**Prior agent input:** Include ONLY: list of files the programmer created/modified, and for each file a 1-line summary of what it does. Do NOT include the full design.
+
+### Security
+**Description format:** "Security audit [feature description]"
+**Project context:** Include dependency manifest, auth/secrets configuration, deployment environment info.
+**Prior agent input:** Include ONLY: list of files changed, and the TYPE of change (new API endpoint, new dependency added, new auth flow, config change, etc.). Do NOT include full implementation details.
+
+### DevOps
+**Description format:** "Configure infra for [feature description]"
+**Project context:** Include current infra files (Dockerfile, CI configs, deploy scripts), hosting/deployment target.
+**Prior agent input:** Include the architect's design — specifically the infrastructure section. Omit code-level design details.
 
 ## Parallel Dispatch
 
-When agents can run in parallel (marked with ∥), dispatch them in a **single message** with multiple Agent tool calls:
+When agents can run in parallel (marked with ∥), dispatch them in a **single message** with multiple Agent tool calls. Each gets its own compiled context per the matrix above.
 
 ```
-[Agent call 1: swarm-tester]
-[Agent call 2: swarm-reviewer]
-[Agent call 3: swarm-security]
+Message with 3 tool calls:
+  Agent(tester)   — compiled with tester context
+  Agent(reviewer) — compiled with reviewer context
+  Agent(security) — compiled with security context
 ```
 
 All three run concurrently and return their results.
+
+## Documenter Dispatch (Main Context)
+
+The documenter is the ONLY agent dispatched as a **Skill** (not Agent tool). It runs in the main context because it needs:
+- Full conversation history to write accurate documentation
+- Access to all agent reports to update memory comprehensively
+
+**Invoke with:** `Skill` tool, skill name `swarm-documenter`
+
+Before invoking, compile a **consolidated summary** and present it as text in the conversation:
+
+```
+## Consolidated Swarm Report for Documentation
+
+**Task:** [original user request]
+**Agents executed:** [list with order]
+
+### Agent Results
+- **Architect:** [status] — [summary from architect report]
+- **Programmer:** [status] — [summary + files list]
+- **Tester:** [status] — [test count, pass/fail]
+- **Reviewer:** [status] — [issues found/resolved]
+- **Security:** [status] — [vulnerabilities found/resolved]
+
+### All Files Changed
+- `path/to/file` — [purpose]
+
+### Correction Cycles
+- [if any: which agent flagged what, how it was fixed]
+```
+
+Then invoke the documenter skill. It will see this summary plus the full conversation history.
 
 ## Correction Cycle
 
 When any agent reports `NEEDS_FIXES`:
 
-```dot
-digraph correction {
-    "Agent reports NEEDS_FIXES" [shape=box];
-    "Cycle count < 3?" [shape=diamond];
-    "Dispatch programmer with issues" [shape=box];
-    "Re-dispatch reporting agent" [shape=box];
-    "Fixed?" [shape=diamond];
-    "Continue flow" [shape=box];
-    "Escalate to user" [shape=box];
+1. Check `correction_count` (starts at 0, max 3)
+2. If under limit, dispatch **programmer** with correction context
+3. Then re-dispatch the **reporting agent** to verify
 
-    "Agent reports NEEDS_FIXES" -> "Cycle count < 3?";
-    "Cycle count < 3?" -> "Dispatch programmer with issues" [label="yes"];
-    "Cycle count < 3?" -> "Escalate to user" [label="no"];
-    "Dispatch programmer with issues" -> "Re-dispatch reporting agent";
-    "Re-dispatch reporting agent" -> "Fixed?";
-    "Fixed?" -> "Continue flow" [label="yes"];
-    "Fixed?" -> "Cycle count < 3?" [label="no"];
-}
+### Correction Context for Programmer
+
+```
+You are the **programmer** agent in a development swarm.
+
+## Tarea Original
+[original user task]
+
+## Corrección Requerida (Ciclo {N}/3)
+
+The following issues were found by the {reporting_agent} and must be fixed:
+
+### Issues
+{paste each issue with severity, file:line, and description}
+
+### Why These Are Problems
+{brief context on impact — e.g., "This could cause null pointer exceptions in production"}
+
+### Original Design Reference
+{architect's design summary — so programmer doesn't deviate from the architecture while fixing}
+
+## Instrucciones
+Read your full behavior specification at: .claude/skills/swarm-programmer/SKILL.md
+Address EACH issue specifically. Do not do a general rewrite — make targeted fixes.
+
+When done, return your report in this EXACT format:
+- **Status:** SUCCESS | NEEDS_FIXES | BLOCKED
+- **Summary:** what you fixed (2-3 lines)
+- **Files:** list of files modified
+- **Issues:** any remaining problems
+- **Notes:** what was changed and why
 ```
 
-Track a `correction_count` starting at 0, incrementing each time you re-dispatch the programmer for fixes. Max 3 correction cycles. After 3 failures, report remaining issues to the user and ask for guidance.
+### Re-verification Context for Reporting Agent
+
+```
+You are the **{role}** agent in a development swarm.
+
+## Tarea Original
+[original user task]
+
+## Re-verificación
+
+You previously reported these issues:
+{paste original issues}
+
+The programmer has made fixes to these files:
+{list files modified in the fix}
+
+Changes made:
+{programmer's summary of what was fixed}
+
+## Instrucciones
+Read your full behavior specification at: .claude/skills/swarm-{role}/SKILL.md
+Verify that:
+1. Each original issue has been properly addressed
+2. The fixes did not introduce new problems or regressions
+3. The overall quality meets your standards
+
+When done, return your report in this EXACT format:
+- **Status:** SUCCESS | NEEDS_FIXES | BLOCKED
+- **Summary:** verification result (2-3 lines)
+- **Files:** N/A (audit only)
+- **Issues:** any remaining or new problems
+- **Notes:** verification details
+```
+
+Track `correction_count`. After 3 cycles, STOP and escalate to the user with remaining issues.
+
+## When Agent Reports BLOCKED
+
+If any agent reports BLOCKED:
+1. Read the blocker reason
+2. If you can resolve it (provide missing context, clarify requirements), compile new context and re-dispatch
+3. If you cannot resolve it, escalate to the user immediately with the blocker details
 
 ## Final Report
 
@@ -122,20 +278,15 @@ After all agents complete successfully, present a summary to the user:
 - [if any: which agent flagged what, how it was fixed]
 ```
 
-## When Agent Reports BLOCKED
-
-If any agent reports BLOCKED:
-1. Read the blocker reason
-2. If you can resolve it (missing context, clarification), provide it and re-dispatch
-3. If you cannot resolve it, escalate to the user immediately
-
 ## Rules
 
 - NEVER skip the architect for new features — design before code
 - ALWAYS run tester after programmer — code must be tested
 - ALWAYS run reviewer — all code gets reviewed
 - Security runs in parallel with tester+reviewer for features, sequentially for infra
-- Documenter runs last — needs final state of the code
+- Documenter runs LAST and as a SKILL (not Agent) — needs full context
 - Don't dispatch agents that aren't needed (bugfix doesn't need architect)
-- Pass FULL context to each agent — they have no shared state
+- Compile TAILORED context for each agent — they have no shared state
+- Apply the Context Matrix — each agent gets only what it needs
 - If a flow takes more than 3 correction cycles, STOP and ask the user
+- Parallel agents (∥) MUST be dispatched in a single message with multiple Agent tool calls
