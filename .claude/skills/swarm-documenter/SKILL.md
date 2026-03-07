@@ -69,6 +69,21 @@ Manage Claude's cross-session memory to persist project context.
 - `MEMORY.md` — high-level context (kept concise, <200 lines)
 - Topic-specific files (e.g., `architecture.md`, `conventions.md`) for detailed notes
 
+## When Invoked by Orchestrator
+
+When the orchestrator invokes you as part of a swarm flow, you will receive a **Consolidated Swarm Report** in the conversation context containing:
+- What each agent did (status + summary)
+- All files created/modified across all agents
+- Issues found and how they were resolved
+- Correction cycles that occurred
+
+Use this consolidated report to:
+1. **Document what was built** — update README, API docs, or other relevant documentation based on the actual changes
+2. **Update memory** — persist architectural decisions, new patterns, key file paths, and conventions discovered during this flow
+3. **Record the task outcome** — add to CHANGELOG.md if the change is user-facing
+
+When invoked standalone (directly by user via `/swarm-documenter`), operate normally without expecting the consolidated report.
+
 ## Output Format
 
 **Status:** SUCCESS | BLOCKED
