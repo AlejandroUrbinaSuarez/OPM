@@ -74,21 +74,35 @@ export class Tournament {
         if (this.currentRound >= this.rounds.length) return null;
         const round = this.rounds[this.currentRound];
 
-        // Find next unplayed non-bye match
+        // Find next unplayed non-bye match (pure read, no side effects)
+        for (let i = this.currentMatch; i < round.length; i++) {
+            const match = round[i];
+            if (!match.bye && match.winner === null) {
+                return match;
+            }
+        }
+
+        return null;
+    }
+
+    advanceToNextMatch() {
+        if (this.currentRound >= this.rounds.length) return;
+        const round = this.rounds[this.currentRound];
+
+        // Skip past completed/bye matches
         while (this.currentMatch < round.length) {
             const match = round[this.currentMatch];
             if (!match.bye && match.winner === null) {
-                return match;
+                return; // Found next playable match
             }
             this.currentMatch++;
         }
 
         // All matches in this round are done, advance round
         this.advanceRound();
-        if (this.currentRound >= this.rounds.length) {
-            return null;
+        if (this.currentRound < this.rounds.length) {
+            this.advanceToNextMatch(); // Recurse to skip byes in new round
         }
-        return this.getCurrentMatch();
     }
 
     advanceRound() {
@@ -121,6 +135,8 @@ export class Tournament {
         const match = round[this.currentMatch];
         match.winner = winnerChar;
         this.currentMatch++;
+        // Advance past any byes or completed matches to position for next getCurrentMatch call
+        this.advanceToNextMatch();
     }
 
     isComplete() {

@@ -64,26 +64,30 @@ export class EffectsManager {
     }
 
     update(delta) {
-        // Particles
-        for (let i = this.particles.length - 1; i >= 0; i--) {
+        // Particles (swap-and-pop to avoid GC pressure from splice)
+        for (let i = 0; i < this.particles.length; i++) {
             const p = this.particles[i];
             p.x += p.vx * delta;
             p.y += p.vy * delta;
             p.vy += 300 * delta; // gravity
             p.life -= delta / p.maxLife;
             if (p.life <= 0) {
-                this.particles.splice(i, 1);
+                this.particles[i] = this.particles[this.particles.length - 1];
+                this.particles.pop();
+                i--;
             }
         }
 
-        // Damage numbers
-        for (let i = this.damageNumbers.length - 1; i >= 0; i--) {
+        // Damage numbers (swap-and-pop)
+        for (let i = 0; i < this.damageNumbers.length; i++) {
             const d = this.damageNumbers[i];
             d.y += d.vy * delta;
             d.vy += 80 * delta;
             d.life -= delta * 1.2;
             if (d.life <= 0) {
-                this.damageNumbers.splice(i, 1);
+                this.damageNumbers[i] = this.damageNumbers[this.damageNumbers.length - 1];
+                this.damageNumbers.pop();
+                i--;
             }
         }
 

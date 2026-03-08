@@ -423,7 +423,6 @@ export class UIManager {
         // Buttons
         this.clearButtons();
         const bottomY = this.H - 80;
-        const mousePos = { x: 0, y: 0 }; // Will be passed to drawButton
 
         if (isTournament) {
             this.addButton('next_match', (this.W - 200) / 2, bottomY, 200, 50, 'Siguiente', '#457b9d');

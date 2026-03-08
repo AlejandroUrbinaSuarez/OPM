@@ -7,7 +7,8 @@ export const CHARACTERS = [
         stats: { hp: 100, atk: 90, def: 80, spd: 70 },
         skills: [
             { name: 'Golpe Normal', cooldown: 2, multiplier: 1.0, type: 'physical', effect: null },
-            { name: 'Golpes Consecutivos', cooldown: 5, multiplier: 1.8, type: 'physical', effect: null }
+            { name: 'Golpes Consecutivos', cooldown: 5, multiplier: 1.8, type: 'physical', effect: null },
+            { name: 'Golpe Serio', cooldown: 10, multiplier: 3.0, type: 'physical', effect: null }
         ],
         passive: { name: 'Serious Punch', type: 'instant_ko', chance: 0.08, description: 'Cada ataque tiene 8% de probabilidad de KO instantaneo' },
         particleColor: { r: 255, g: 200, b: 50 }
@@ -62,7 +63,8 @@ export const CHARACTERS = [
         stats: { hp: 90, atk: 88, def: 75, spd: 90 },
         skills: [
             { name: 'Puno del Flujo de Agua', cooldown: 2, multiplier: 1.0, type: 'physical', effect: null },
-            { name: 'Corte de Hierro Torbellino', cooldown: 5, multiplier: 1.8, type: 'physical', effect: null }
+            { name: 'Corte de Hierro Torbellino', cooldown: 5, multiplier: 1.8, type: 'physical', effect: null },
+            { name: 'Garra del Monstruo', cooldown: 10, multiplier: 2.5, type: 'physical', effect: null }
         ],
         passive: { name: 'Evolucionar', type: 'evolve', threshold: 0.5, boost: 0.2, description: 'Al 50% de HP, todos los stats aumentan 20%' },
         particleColor: { r: 200, g: 50, b: 50 }
@@ -117,7 +119,8 @@ export const CHARACTERS = [
         stats: { hp: 85, atk: 80, def: 65, spd: 70 },
         skills: [
             { name: 'Golpe Salvaje', cooldown: 2, multiplier: 1.0, type: 'physical', effect: null },
-            { name: 'Jonron', cooldown: 5, multiplier: 2.0, type: 'physical', effect: null }
+            { name: 'Jonron', cooldown: 5, multiplier: 2.0, type: 'physical', effect: null },
+            { name: 'Golpe Desesperado', cooldown: 10, multiplier: 2.5, type: 'physical', effect: null }
         ],
         passive: { name: 'Espiritu de Lucha', type: 'low_hp_boost', maxBoost: 0.5, description: 'ATK aumenta conforme baja HP (hasta +50%)' },
         particleColor: { r: 255, g: 150, b: 50 }
@@ -144,7 +147,8 @@ export const CHARACTERS = [
         stats: { hp: 50, atk: 30, def: 30, spd: 40 },
         skills: [
             { name: 'Motor de King', cooldown: 3, multiplier: 0, type: 'physical', effect: { type: 'debuff', stat: 'atk', value: 0.2, duration: 3 } },
-            { name: 'Esquiva Afortunada', cooldown: 4, multiplier: 0, type: 'physical', effect: { type: 'dodge_chance', chance: 0.7 } }
+            { name: 'Esquiva Afortunada', cooldown: 4, multiplier: 0, type: 'physical', effect: { type: 'dodge_chance', chance: 0.7 } },
+            { name: 'Presencia Abrumadora', cooldown: 8, multiplier: 0, type: 'physical', effect: { type: 'debuff', stat: 'def', value: 0.3, duration: 4 } }
         ],
         passive: { name: 'Suerte Suprema', type: 'instant_ko', chance: 0.15, description: '15% de probabilidad de KO instantaneo por ataque' },
         particleColor: { r: 255, g: 215, b: 0 }

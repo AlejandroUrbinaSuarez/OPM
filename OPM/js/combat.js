@@ -240,55 +240,62 @@ export class CombatEngine {
         attacker.setState('buff');
 
         switch (effect.type) {
-            case 'barrier':
+            case 'barrier': {
                 attacker.addBuff({ type: 'barrier', reduction: effect.reduction, timer: effect.duration });
                 this.addLog(`${attacker.char.name} activo ${skill.name}! Dano reducido ${effect.reduction * 100}%`, 'buff');
                 this.effects.spawnParticles(attacker.x, attacker.y - 150, attacker.char.particleColor, 12, 100);
                 this.audio.playPsychic();
                 break;
+            }
 
-            case 'counter':
+            case 'counter': {
                 attacker.addBuff({ type: 'counter', reflection: effect.reflection, timer: 10 });
                 this.addLog(`${attacker.char.name} uso ${skill.name}! Listo para contraatacar!`, 'buff');
                 this.effects.spawnParticles(attacker.x, attacker.y - 150, attacker.char.particleColor, 8, 100);
                 this.audio.playHit();
                 break;
+            }
 
-            case 'buff':
+            case 'buff': {
                 attacker.addBuff({ type: 'buff', stat: effect.stat, value: effect.value, timer: effect.duration });
                 const statName = effect.stat === 'def' ? 'DEF' : effect.stat === 'atk_spd' ? 'ATK y SPD' : 'ATK';
                 this.addLog(`${attacker.char.name} uso ${skill.name}! ${statName} +${effect.value * 100}%`, 'buff');
                 this.effects.spawnParticles(attacker.x, attacker.y - 150, { r: 255, g: 255, b: 100 }, 12, 100);
                 this.audio.playEnergyCharge();
                 break;
+            }
 
-            case 'shield':
+            case 'shield': {
                 attacker.addBuff({ type: 'shield', timer: 15 });
                 this.addLog(`${attacker.char.name} activo ${skill.name}! Bloqueara el proximo ataque!`, 'buff');
                 this.effects.spawnParticles(attacker.x, attacker.y - 150, attacker.char.particleColor, 10, 100);
                 this.audio.playPsychic();
                 break;
+            }
 
-            case 'dodge':
+            case 'dodge': {
                 attacker.addBuff({ type: 'dodge', timer: 15 });
                 this.addLog(`${attacker.char.name} uso ${skill.name}! Esquivara el proximo ataque!`, 'buff');
                 this.effects.spawnParticles(attacker.x, attacker.y - 150, attacker.char.particleColor, 8, 150);
                 this.audio.playDodge();
                 break;
+            }
 
-            case 'debuff':
+            case 'debuff': {
                 defender.addBuff({ type: 'debuff', stat: effect.stat, value: -effect.value, timer: effect.duration });
-                const debuffStat = effect.stat === 'atk' ? 'ATK' : effect.stat;
+                const debuffStat = effect.stat === 'atk' ? 'ATK' : effect.stat === 'def' ? 'DEF' : effect.stat;
                 this.addLog(`${attacker.char.name} uso ${skill.name}! ${defender.char.name} ${debuffStat} -${effect.value * 100}%`, 'debuff');
                 this.effects.spawnParticles(defender.x, defender.y - 150, { r: 100, g: 0, b: 150 }, 8, 100);
                 this.audio.playPsychic();
                 break;
+            }
 
-            case 'dodge_chance':
+            case 'dodge_chance': {
                 attacker.addBuff({ type: 'dodge_chance', chance: effect.chance, timer: 15 });
                 this.addLog(`${attacker.char.name} uso ${skill.name}! ${effect.chance * 100}% de esquivar!`, 'buff');
                 this.audio.playDodge();
                 break;
+            }
         }
 
         this.actionDelay = 0.3;
@@ -327,7 +334,17 @@ export class CombatEngine {
 
     endCombat() {
         this.finished = true;
-        if (this.f1.currentHp <= 0) {
+        if (this.f1.currentHp <= 0 && this.f2.currentHp <= 0) {
+            // Double KO: last attacker wins (f2 attacked second in tryAttack order)
+            // Since f1 attacks first in the update loop, if both die,
+            // the second attacker (f2) landed the later blow — but conventionally
+            // we give it to the attacker who initiated (f1 attacks first).
+            // To resolve: f1 attacked first so f1 gets credit as winner.
+            this.winner = this.f1;
+            this.loser = this.f2;
+            this.f1.currentHp = 1; // Survive with 1 HP
+            this.f2.setState('ko');
+        } else if (this.f1.currentHp <= 0) {
             this.winner = this.f2;
             this.loser = this.f1;
             this.f1.setState('ko');

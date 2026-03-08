@@ -56,6 +56,9 @@ class Game {
         // Audio initialized flag
         this.audioInitialized = false;
 
+        // Store actual delta for render methods
+        this.lastDelta = 0.016;
+
         this.setupEvents();
         this.loadAssets();
     }
@@ -123,6 +126,7 @@ class Game {
     }
 
     update(delta) {
+        this.lastDelta = delta;
         switch (this.state) {
             case STATES.LOADING:
                 break;
@@ -276,7 +280,7 @@ class Game {
                 break;
 
             case STATES.MENU:
-                this.ui.renderMenu(this.mousePos, 0.016);
+                this.ui.renderMenu(this.mousePos, this.lastDelta);
                 break;
 
             case STATES.SELECT:

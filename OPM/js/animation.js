@@ -38,6 +38,10 @@ export class Fighter {
         this.attackTargetX = 0;
         this.attackPhase = 0; // 0=idle, 1=forward, 2=back
         this.knockbackX = 0;
+
+        // Offscreen canvas for red tint compositing (avoids source-atop artifacts)
+        this._tintCanvas = null;
+        this._tintCtx = null;
     }
 
     setState(newState) {
@@ -243,12 +247,29 @@ export class Fighter {
 
         ctx.drawImage(this.image, -this.drawWidth / 2, -this.drawHeight, this.drawWidth, this.drawHeight);
 
-        // Red tint overlay
-        if (this.tintRed > 0) {
-            ctx.globalCompositeOperation = 'source-atop';
-            ctx.fillStyle = `rgba(255, 0, 0, ${this.tintRed * 0.4})`;
-            ctx.fillRect(-this.drawWidth / 2, -this.drawHeight, this.drawWidth, this.drawHeight);
-            ctx.globalCompositeOperation = 'source-over';
+        // Red tint overlay using offscreen canvas to avoid artifacts
+        if (this.tintRed > 0 && this.image) {
+            // Lazily create offscreen canvas, reuse it
+            if (!this._tintCanvas) {
+                this._tintCanvas = document.createElement('canvas');
+                this._tintCtx = this._tintCanvas.getContext('2d');
+            }
+            // Resize if needed
+            if (this._tintCanvas.width !== this.drawWidth || this._tintCanvas.height !== this.drawHeight) {
+                this._tintCanvas.width = this.drawWidth;
+                this._tintCanvas.height = this.drawHeight;
+            }
+            const tc = this._tintCtx;
+            tc.clearRect(0, 0, this.drawWidth, this.drawHeight);
+            // Draw character silhouette on offscreen canvas
+            tc.drawImage(this.image, 0, 0, this.drawWidth, this.drawHeight);
+            // Apply red tint only on the character pixels
+            tc.globalCompositeOperation = 'source-atop';
+            tc.fillStyle = `rgba(255, 0, 0, ${this.tintRed * 0.4})`;
+            tc.fillRect(0, 0, this.drawWidth, this.drawHeight);
+            tc.globalCompositeOperation = 'source-over';
+            // Draw the tinted result onto the main canvas
+            ctx.drawImage(this._tintCanvas, -this.drawWidth / 2, -this.drawHeight, this.drawWidth, this.drawHeight);
         }
 
         ctx.restore();
