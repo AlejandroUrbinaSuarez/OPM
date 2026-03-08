@@ -112,6 +112,7 @@ export class Tournament {
         if (nextRoundIdx >= this.rounds.length) {
             // Tournament is over
             this.champion = round[0].winner;
+            this.currentRound = this.rounds.length; // Prevent infinite recursion in advanceToNextMatch
             return;
         }
 
