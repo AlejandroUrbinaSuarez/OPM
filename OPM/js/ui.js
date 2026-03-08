@@ -139,7 +139,7 @@ export class UIManager {
         // Subtitle
         ctx.font = '16px "Segoe UI", Arial, sans-serif';
         ctx.fillStyle = '#666';
-        ctx.fillText('CPU vs CPU - 12 Luchadores', this.W / 2, 320);
+        ctx.fillText('Jugador vs CPU | CPU vs CPU - 12 Luchadores', this.W / 2, 320);
         ctx.textAlign = 'left';
 
         // Buttons
@@ -148,8 +148,9 @@ export class UIManager {
         const btnH = 55;
         const bx = (this.W - btnW) / 2;
 
-        this.addButton('quick', bx, 400, btnW, btnH, 'Pelea Rapida', '#e63946');
-        this.addButton('tournament', bx, 480, btnW, btnH, 'Torneo', '#457b9d');
+        this.addButton('quick', bx, 380, btnW, btnH, 'Pelea Rapida', '#e63946');
+        this.addButton('pvscpu', bx, 460, btnW, btnH, 'Jugador vs CPU', '#2a9d8f');
+        this.addButton('tournament', bx, 540, btnW, btnH, 'Torneo', '#457b9d');
 
         for (const btn of this.buttons) {
             this.drawButton(btn, mousePos, true);

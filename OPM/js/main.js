@@ -53,6 +53,10 @@ class Game {
         // Tournament state
         this.tournament = null;
 
+        // Game mode ('auto' or 'pvscpu')
+        this.gameMode = 'auto';
+        this.pendingSkillKey = null;
+
         // Audio initialized flag
         this.audioInitialized = false;
 
@@ -83,6 +87,15 @@ class Game {
             }
         });
         this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // Keyboard input for P1 skills in pvscpu mode
+        window.addEventListener('keydown', (e) => {
+            if (this.state === STATES.FIGHTING && this.gameMode === 'pvscpu') {
+                if (['1', '2', '3'].includes(e.key)) {
+                    this.pendingSkillKey = parseInt(e.key) - 1;
+                }
+            }
+        });
     }
 
     async loadAssets() {
@@ -135,6 +148,11 @@ class Game {
                 if (this.consumeClick()) {
                     const clicked = this.ui.getClickedButton(this.mousePos);
                     if (clicked === 'quick') {
+                        this.gameMode = 'auto';
+                        this.ui.resetSelection();
+                        this.state = STATES.SELECT;
+                    } else if (clicked === 'pvscpu') {
+                        this.gameMode = 'pvscpu';
                         this.ui.resetSelection();
                         this.state = STATES.SELECT;
                     } else if (clicked === 'tournament') {
@@ -164,8 +182,33 @@ class Game {
                     this.state = STATES.RESULT;
                     this.audioManager.playFanfare();
                 }
+                // Player input for pvscpu mode
+                if (this.gameMode === 'pvscpu' && this.combat && !this.combat.finished) {
+                    if (this.pendingSkillKey !== null) {
+                        const idx = this.pendingSkillKey;
+                        // Visual feedback if skill is on cooldown
+                        if (idx >= 0 && idx < this.fighter1.char.skills.length && this.fighter1.cooldowns[idx] > 0) {
+                            this.renderer.triggerSkillFlash(idx);
+                        }
+                        this.combat.setPlayerSkill(idx);
+                        this.pendingSkillKey = null;
+                    }
+                }
                 if (this.consumeClick()) {
-                    this.checkSpeedClick();
+                    // Check skill button clicks in pvscpu mode
+                    if (this.gameMode === 'pvscpu' && this.combat && !this.combat.finished) {
+                        const skillIdx = this.renderer.getClickedSkillButton(this.mousePos);
+                        if (skillIdx >= 0) {
+                            // Check if skill is on cooldown for visual feedback
+                            if (this.fighter1.cooldowns[skillIdx] > 0) {
+                                this.renderer.triggerSkillFlash(skillIdx);
+                            }
+                            this.combat.setPlayerSkill(skillIdx);
+                        }
+                        // Speed button disabled in pvscpu mode
+                    } else {
+                        this.checkSpeedClick();
+                    }
                 }
                 break;
 
@@ -251,7 +294,8 @@ class Game {
 
         this.fighter1 = new Fighter(char1, this.images[char1.id], p1X, floorY, true);
         this.fighter2 = new Fighter(char2, this.images[char2.id], p2X, floorY, false);
-        this.combat = new CombatEngine(this.fighter1, this.fighter2, this.effectsManager, this.audioManager, this.gameLoop);
+        const combatMode = (nextState === STATES.FIGHTING) ? this.gameMode : 'auto';
+        this.combat = new CombatEngine(this.fighter1, this.fighter2, this.effectsManager, this.audioManager, this.gameLoop, combatMode);
         this.speedLevel = 0;
         this.gameLoop.setSpeed(1);
         this.state = nextState;
@@ -295,7 +339,9 @@ class Game {
                         this.fighter2,
                         this.combat.getLog(),
                         this.effectsManager,
-                        this.speeds[this.speedLevel]
+                        this.speeds[this.speedLevel],
+                        this.state === STATES.FIGHTING ? this.gameMode : 'auto',
+                        this.mousePos
                     );
                 }
                 break;

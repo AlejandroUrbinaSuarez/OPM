@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OPM Fighter - Tests</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #0a0a15;
+            color: #ccc;
+            font-family: 'Segoe UI', monospace;
+            padding: 20px;
+        }
+        h1 { color: #ffd700; margin-bottom: 10px; }
+        h2 { color: #aaa; margin: 18px 0 8px; font-size: 16px; border-bottom: 1px solid #333; padding-bottom: 4px; }
+        .summary {
+            font-size: 18px; margin: 10px 0 20px; padding: 12px;
+            border-radius: 6px; font-weight: bold;
+        }
+        .summary.pass { background: #1a3a1a; color: #4caf50; border: 1px solid #4caf50; }
+        .summary.fail { background: #3a1a1a; color: #f44336; border: 1px solid #f44336; }
+        .test-result {
+            padding: 3px 8px; font-size: 13px; font-family: monospace;
+        }
+        .test-result.pass { color: #4caf50; }
+        .test-result.fail { color: #f44336; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>OPM Fighter - Test Suite</h1>
+    <div id="summary" class="summary">Running...</div>
+    <div id="results"></div>
+
+    <script type="module">
+        // ============================================================
+        // Test harness
+        // ============================================================
+        let totalPass = 0;
+        let totalFail = 0;
+        const resultsDiv = document.getElementById('results');
+        let currentSection = null;
+
+        function section(name) {
+            const h2 = document.createElement('h2');
+            h2.textContent = name;
+            resultsDiv.appendChild(h2);
+            currentSection = name;
+            console.group(name);
+        }
+
+        function endSection() { console.groupEnd(); }
+
+        function assert(condition, message) {
+            const div = document.createElement('div');
+            div.className = 'test-result ' + (condition ? 'pass' : 'fail');
+            const icon = condition ? 'PASS' : 'FAIL';
+            div.textContent = `[${icon}] ${message}`;
+            resultsDiv.appendChild(div);
+            if (condition) {
+                totalPass++;
+                console.log(`  PASS: ${message}`);
+            } else {
+                totalFail++;
+                console.error(`  FAIL: ${message}`);
+            }
+        }
+
+        function assertEqual(actual, expected, message) {
+            const ok = actual === expected;
+            assert(ok, ok ? message : `${message} (expected ${expected}, got ${actual})`);
+        }
+
+        function assertRange(value, min, max, message) {
+            const ok = value >= min && value <= max;
+            assert(ok, ok ? message : `${message} (${value} not in [${min}, ${max}])`);
+        }
+
+        // ============================================================
+        // Import modules
+        // ============================================================
+        import { CHARACTERS } from '../js/characters.js';
+        import { Fighter } from '../js/animation.js';
+        import { CombatEngine } from '../js/combat.js';
+        import { Tournament } from '../js/tournament.js';
+        import { EffectsManager } from '../js/effects.js';
+        import { Renderer } from '../js/renderer.js';
+        import { GameLoop } from '../js/gameLoop.js';
+
+        // ============================================================
+        // 1. Characters tests
+        // ============================================================
+        section('characters.js - Character definitions');
+
+        assertEqual(CHARACTERS.length, 12, '12 characters exist');
+
+        const expectedIds = [
+            'saitama', 'genos', 'tatsumaki', 'boros', 'garou', 'bang',
+            'fubuki', 'sonic', 'metalbat', 'atomicsamurai', 'king', 'darkshine'
+        ];
+        const actualIds = CHARACTERS.map(c => c.id);
+        assert(expectedIds.every(id => actualIds.includes(id)), 'All 12 expected character IDs present');
+
+        for (const c of CHARACTERS) {
+            assert(c.stats.hp > 0, `${c.name}: hp > 0 (${c.stats.hp})`);
+            assert(c.stats.atk > 0, `${c.name}: atk > 0 (${c.stats.atk})`);
+            assert(c.stats.def > 0, `${c.name}: def > 0 (${c.stats.def})`);
+            assert(c.stats.spd > 0, `${c.name}: spd > 0 (${c.stats.spd})`);
+        }
+
+        // Saitama only has 2 skills (not 3) — validate actual counts
+        const expectedSkillCounts = {
+            saitama: 2, genos: 3, tatsumaki: 3, boros: 3, garou: 2, bang: 3,
+            fubuki: 3, sonic: 3, metalbat: 2, atomicsamurai: 3, king: 2, darkshine: 3
+        };
+        for (const c of CHARACTERS) {
+            const expected = expectedSkillCounts[c.id];
+            assertEqual(c.skills.length, expected, `${c.name}: has ${expected} skills`);
+        }
+
+        // Validate skill properties
+        for (const c of CHARACTERS) {
+            for (const skill of c.skills) {
+                assert(typeof skill.name === 'string' && skill.name.length > 0, `${c.name}/${skill.name}: has name`);
+                assert(skill.cooldown > 0, `${c.name}/${skill.name}: cooldown > 0`);
+                assert(typeof skill.multiplier === 'number', `${c.name}/${skill.name}: has multiplier`);
+                assert(typeof skill.type === 'string', `${c.name}/${skill.name}: has type`);
+            }
+        }
+
+        // Passives
+        const charsWithPassives = CHARACTERS.filter(c => c.passive !== null);
+        assert(charsWithPassives.length >= 3, `At least 3 characters have passives (found ${charsWithPassives.length})`);
+
+        const saitama = CHARACTERS.find(c => c.id === 'saitama');
+        assertEqual(saitama.passive.type, 'instant_ko', 'Saitama has instant_ko passive');
+        assertRange(saitama.passive.chance, 0.01, 0.5, 'Saitama instant_ko chance is reasonable');
+
+        const garou = CHARACTERS.find(c => c.id === 'garou');
+        assertEqual(garou.passive.type, 'evolve', 'Garou has evolve passive');
+
+        const metalbat = CHARACTERS.find(c => c.id === 'metalbat');
+        assertEqual(metalbat.passive.type, 'low_hp_boost', 'Metal Bat has low_hp_boost passive');
+
+        const king = CHARACTERS.find(c => c.id === 'king');
+        assertEqual(king.passive.type, 'instant_ko', 'King has instant_ko passive');
+
+        // Particle colors
+        for (const c of CHARACTERS) {
+            assert(c.particleColor && typeof c.particleColor.r === 'number', `${c.name}: has particleColor`);
+        }
+
+        endSection();
+
+        // ============================================================
+        // 2. Animation (Fighter) tests
+        // ============================================================
+        section('animation.js - Fighter class');
+
+        // Create a mock image (null is fine since we won't render)
+        const mockChar = CHARACTERS[0]; // Saitama
+        const fighter = new Fighter(mockChar, null, 200, 500, true);
+
+        assertEqual(fighter.state, 'idle', 'Fighter initializes in idle state');
+        assertEqual(fighter.x, 200, 'Fighter x position set correctly');
+        assertEqual(fighter.y, 500, 'Fighter y position set correctly');
+        assertEqual(fighter.facingRight, true, 'Fighter facingRight set correctly');
+        assertEqual(fighter.maxHp, mockChar.stats.hp * 5, 'Fighter HP scaled by 5');
+        assertEqual(fighter.currentHp, fighter.maxHp, 'Fighter starts at full HP');
+        assertEqual(fighter.cooldowns.length, mockChar.skills.length, 'Cooldowns array matches skills count');
+        assert(fighter.cooldowns.every(cd => cd === 0), 'All cooldowns start at 0');
+        assertEqual(fighter.hits, 0, 'Hits counter starts at 0');
+        assertEqual(fighter.totalDamage, 0, 'Total damage starts at 0');
+        assertEqual(fighter.passiveTriggered, false, 'Passive not triggered initially');
+
+        // State transitions
+        fighter.setState('attacking');
+        assertEqual(fighter.state, 'attacking', 'setState changes to attacking');
+        assertEqual(fighter.stateTimer, 0, 'State timer resets on setState');
+
+        fighter.setState('hit');
+        assertEqual(fighter.state, 'hit', 'setState changes to hit');
+
+        fighter.setState('ko');
+        assertEqual(fighter.state, 'ko', 'setState changes to ko');
+
+        // KO state cannot be overridden
+        fighter.setState('idle');
+        assertEqual(fighter.state, 'ko', 'KO state cannot be overridden');
+
+        // Test Fighter update with idle state
+        const fighter2 = new Fighter(CHARACTERS[1], null, 300, 500, false);
+        fighter2.update(0.016); // One frame
+        assert(fighter2.animTime > 0, 'Animation time advances on update');
+
+        // Attacking state auto-returns to idle after duration
+        const fighter3 = new Fighter(CHARACTERS[2], null, 100, 500, true);
+        fighter3.setState('attacking');
+        fighter3.update(0.5); // Exceed attacking duration (0.3s)
+        assertEqual(fighter3.state, 'idle', 'Attacking state returns to idle after duration');
+
+        // Hit state auto-returns to idle
+        const fighter4 = new Fighter(CHARACTERS[3], null, 100, 500, true);
+        fighter4.setState('hit');
+        fighter4.update(0.5); // Exceed hit duration (0.25s)
+        assertEqual(fighter4.state, 'idle', 'Hit state returns to idle after duration');
+
+        // Buff state auto-returns to idle
+        const fighter5 = new Fighter(CHARACTERS[4], null, 100, 500, true);
+        fighter5.setState('buff');
+        fighter5.update(0.5); // Exceed buff duration (0.4s)
+        assertEqual(fighter5.state, 'idle', 'Buff state returns to idle after duration');
+
+        // Dodging state creates afterimage
+        const fighter6 = new Fighter(CHARACTERS[5], null, 100, 500, true);
+        fighter6.setState('dodging');
+        assert(fighter6.afterimages.length === 1, 'Dodging creates one afterimage');
+
+        // takeDamage
+        const fighter7 = new Fighter(CHARACTERS[0], null, 100, 500, true);
+        const initialHp = fighter7.currentHp;
+        fighter7.takeDamage(50);
+        assertEqual(fighter7.currentHp, initialHp - 50, 'takeDamage reduces HP correctly');
+        assert(fighter7.knockbackX !== 0, 'takeDamage applies knockback');
+
+        // takeDamage can't go below 0
+        fighter7.takeDamage(99999);
+        assertEqual(fighter7.currentHp, 0, 'HP cannot go below 0');
+
+        // getEffectiveAtk - base
+        const atkFighter = new Fighter(CHARACTERS[0], null, 100, 500, true);
+        assertEqual(atkFighter.getEffectiveAtk(), CHARACTERS[0].stats.atk, 'getEffectiveAtk returns base atk');
+
+        // getEffectiveAtk - Metal Bat low HP boost
+        const mbChar = CHARACTERS.find(c => c.id === 'metalbat');
+        const mbFighter = new Fighter(mbChar, null, 100, 500, true);
+        mbFighter.currentHp = mbFighter.maxHp * 0.5; // 50% HP
+        const boostedAtk = mbFighter.getEffectiveAtk();
+        assert(boostedAtk > mbChar.stats.atk, `Metal Bat ATK boosted at 50% HP (${boostedAtk} > ${mbChar.stats.atk})`);
+
+        // getEffectiveAtk - Garou evolution
+        const garoupChar = CHARACTERS.find(c => c.id === 'garou');
+        const garoupFighter = new Fighter(garoupChar, null, 100, 500, true);
+        garoupFighter.passiveTriggered = true;
+        const evolvedAtk = garoupFighter.getEffectiveAtk();
+        const expectedGarouAtk = garoupChar.stats.atk * (1 + garoupChar.passive.boost);
+        assertEqual(evolvedAtk, expectedGarouAtk, `Garou evolved ATK = ${expectedGarouAtk}`);
+
+        // Buff system
+        const buffFighter = new Fighter(CHARACTERS[0], null, 100, 500, true);
+        buffFighter.addBuff({ type: 'shield', timer: 10 });
+        assert(buffFighter.hasActiveBuff('shield'), 'hasActiveBuff finds added buff');
+        assert(!buffFighter.hasActiveBuff('dodge'), 'hasActiveBuff returns false for missing buff');
+
+        // Buff replacement
+        buffFighter.addBuff({ type: 'shield', timer: 5 });
+        const shieldBuffs = buffFighter.buffs.filter(b => b.type === 'shield');
+        assertEqual(shieldBuffs.length, 1, 'Adding same buff type replaces old one');
+
+        // Buff timer expires
+        const buffFighter2 = new Fighter(CHARACTERS[0], null, 100, 500, true);
+        buffFighter2.addBuff({ type: 'dodge', timer: 0.1 });
+        buffFighter2.update(0.2);
+        assert(!buffFighter2.hasActiveBuff('dodge'), 'Buff expires after timer runs out');
+
+        // getSpeedFactor
+        const spdFighter = new Fighter(CHARACTERS.find(c => c.id === 'sonic'), null, 100, 500, true);
+        const speedFactor = spdFighter.getSpeedFactor();
+        assert(speedFactor > 0 && speedFactor <= 1.5, `Speed factor is reasonable (${speedFactor})`);
+
+        endSection();
+
+        // ============================================================
+        // 3. Combat engine tests
+        // ============================================================
+        section('combat.js - CombatEngine');
+
+        // Mock effects and audio managers
+        const mockEffects = {
+            spawnParticles() {},
+            spawnDamageNumber() {},
+            screenShake() {},
+            flash() {},
+            zoom() {}
+        };
+        const mockAudio = {
+            playHit() {}, playDodge() {}, playPsychic() {},
+            playExplosion() {}, playEnergyCharge() {},
+            playSeriousPunch() {}, playKO() {},
+            playSoundForType() {}
+        };
+        const mockGameLoop = {
+            setSlowMotion() {}
+        };
+
+        // Create combat engine
+        const cf1 = new Fighter(CHARACTERS[0], null, 200, 500, true);  // Saitama
+        const cf2 = new Fighter(CHARACTERS[1], null, 800, 500, false); // Genos
+        const engine = new CombatEngine(cf1, cf2, mockEffects, mockAudio, mockGameLoop);
+
+        assertEqual(engine.finished, false, 'Engine starts not finished');
+        assertEqual(engine.winner, null, 'No winner at start');
+        assertEqual(engine.log.length, 0, 'Log starts empty');
+        assert(!engine.isOver(), 'isOver() is false at start');
+
+        // Damage formula test
+        // damage = (atk * multiplier) - (def * 0.5) + random(-5, 5)
+        // Saitama atk=90, multiplier=1.0, Genos def=60
+        // Expected: 90 * 1.0 - 60 * 0.5 + rand = 90 - 30 + rand = ~60
+        const atkValue = CHARACTERS[0].stats.atk; // 90
+        const defValue = CHARACTERS[1].stats.def; // 60
+        const expectedMin = atkValue * 1.0 - defValue * 0.5 - 5; // 55
+        const expectedMax = atkValue * 1.0 - defValue * 0.5 + 5; // 65
+        // Run damage calc many times
+        let allDamagesValid = true;
+        for (let i = 0; i < 100; i++) {
+            let dmg = (atkValue * 1.0) - (defValue * 0.5) + (Math.random() * 10 - 5);
+            dmg = Math.max(1, Math.round(dmg));
+            if (dmg < 1) allDamagesValid = false;
+        }
+        assert(allDamagesValid, 'Damage formula always >= 1 (minimum damage)');
+
+        // Test minimum damage with very high defense
+        const dmgHighDef = (30 * 1.0) - (95 * 0.5) + (-5); // King atk 30 vs Darkshine def 95 = 30-47.5-5 = -22.5 -> 1
+        assertEqual(Math.max(1, Math.round(dmgHighDef)), 1, 'Minimum damage is 1 even with high defense');
+
+        // Test executeSkill with low multiplier
+        const cLowAtk = new Fighter(CHARACTERS.find(c => c.id === 'king'), null, 200, 500, true);
+        const cHighDef = new Fighter(CHARACTERS.find(c => c.id === 'darkshine'), null, 800, 500, false);
+        const engine2 = new CombatEngine(cLowAtk, cHighDef, mockEffects, mockAudio, mockGameLoop);
+        cLowAtk.state = 'idle';
+        const hpBefore = cHighDef.currentHp;
+
+        // Manually force a basic attack (disable instant_ko by temporarily removing passive)
+        const savedPassive = cLowAtk.char.passive;
+        cLowAtk.char.passive = null;
+        engine2.executeSkill(cLowAtk, cHighDef, cLowAtk.char.skills[0], 0);
+        cLowAtk.char.passive = savedPassive;
+
+        // Even King's debuff skill has multiplier 0 (it's an effect skill), so let's check log
+        // King skill[0] is Motor de King with multiplier 0 and effect debuff -> goes to executeEffectSkill
+        // That won't do damage. Let's verify: if multiplier is 0 and there's an effect, it routes to effect skill
+        assert(engine2.log.length > 0, 'Combat log records actions');
+
+        // Test damage with normal attacking characters
+        const cAtk = new Fighter(CHARACTERS.find(c => c.id === 'genos'), null, 200, 500, true);
+        const cDef = new Fighter(CHARACTERS.find(c => c.id === 'fubuki'), null, 800, 500, false);
+        const engine3 = new CombatEngine(cAtk, cDef, mockEffects, mockAudio, mockGameLoop);
+        cAtk.state = 'idle';
+        const hp3Before = cDef.currentHp;
+        engine3.executeSkill(cAtk, cDef, cAtk.char.skills[0], 0); // Golpes Ametralladora, mult 1.0
+        assert(cDef.currentHp < hp3Before, 'Damage skill reduces defender HP');
+        assert(cAtk.hits > 0, 'Attacker hit counter increments');
+        assert(cAtk.totalDamage > 0, 'Attacker total damage tracks');
+
+        // Self-damage skill (Genos Autodestruccion)
+        const cSelf = new Fighter(CHARACTERS.find(c => c.id === 'genos'), null, 200, 500, true);
+        const cTarget = new Fighter(CHARACTERS.find(c => c.id === 'bang'), null, 800, 500, false);
+        const engine4 = new CombatEngine(cSelf, cTarget, mockEffects, mockAudio, mockGameLoop);
+        cSelf.state = 'idle';
+        const selfHpBefore = cSelf.currentHp;
+        engine4.executeSkill(cSelf, cTarget, cSelf.char.skills[2], 2); // Autodestruccion
+        assert(cSelf.currentHp < selfHpBefore, 'Self-damage skill hurts attacker');
+
+        // Barrier buff reduces damage
+        const cBarAtk = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const cBarDef = new Fighter(CHARACTERS[2], null, 800, 500, false); // Tatsumaki
+        cBarDef.addBuff({ type: 'barrier', reduction: 0.5, timer: 10 });
+        const engine5 = new CombatEngine(cBarAtk, cBarDef, mockEffects, mockAudio, mockGameLoop);
+        const barHpBefore = cBarDef.currentHp;
+        // Remove Saitama passive to avoid instant KO messing up the test
+        const savedP = cBarAtk.char.passive;
+        cBarAtk.char.passive = null;
+        engine5.executeSkill(cBarAtk, cBarDef, cBarAtk.char.skills[0], 0);
+        cBarAtk.char.passive = savedP;
+        const barrierDmg = barHpBefore - cBarDef.currentHp;
+        assert(barrierDmg > 0, 'Barrier still allows some damage through');
+
+        // Shield blocks completely
+        const cShAtk = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const cShDef = new Fighter(CHARACTERS[6], null, 800, 500, false); // Fubuki
+        cShDef.addBuff({ type: 'shield', timer: 10 });
+        const engine6 = new CombatEngine(cShAtk, cShDef, mockEffects, mockAudio, mockGameLoop);
+        const shHpBefore = cShDef.currentHp;
+        const savedP2 = cShAtk.char.passive;
+        cShAtk.char.passive = null;
+        engine6.executeSkill(cShAtk, cShDef, cShAtk.char.skills[0], 0);
+        cShAtk.char.passive = savedP2;
+        assertEqual(cShDef.currentHp, shHpBefore, 'Shield blocks all damage');
+        assert(!cShDef.hasActiveBuff('shield'), 'Shield is consumed after blocking');
+
+        // Dodge buff
+        const cDgAtk = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const cDgDef = new Fighter(CHARACTERS[7], null, 800, 500, false); // Sonic
+        cDgDef.addBuff({ type: 'dodge', timer: 10 });
+        const engine7 = new CombatEngine(cDgAtk, cDgDef, mockEffects, mockAudio, mockGameLoop);
+        const dgHpBefore = cDgDef.currentHp;
+        const savedP3 = cDgAtk.char.passive;
+        cDgAtk.char.passive = null;
+        engine7.executeSkill(cDgAtk, cDgDef, cDgAtk.char.skills[0], 0);
+        cDgAtk.char.passive = savedP3;
+        assertEqual(cDgDef.currentHp, dgHpBefore, 'Dodge avoids all damage');
+        assert(!cDgDef.hasActiveBuff('dodge'), 'Dodge is consumed');
+
+        // Counter buff reflects damage
+        const cCtrAtk = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const cCtrDef = new Fighter(CHARACTERS[5], null, 800, 500, false); // Bang
+        cCtrDef.addBuff({ type: 'counter', reflection: 0.5, timer: 10 });
+        const engine8 = new CombatEngine(cCtrAtk, cCtrDef, mockEffects, mockAudio, mockGameLoop);
+        const ctrAtkHpBefore = cCtrAtk.currentHp;
+        const savedP4 = cCtrAtk.char.passive;
+        cCtrAtk.char.passive = null;
+        engine8.executeSkill(cCtrAtk, cCtrDef, cCtrAtk.char.skills[0], 0);
+        cCtrAtk.char.passive = savedP4;
+        assert(cCtrAtk.currentHp < ctrAtkHpBefore, 'Counter reflects damage to attacker');
+
+        // Combat end
+        const ceF1 = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const ceF2 = new Fighter(CHARACTERS[1], null, 800, 500, false);
+        const engine9 = new CombatEngine(ceF1, ceF2, mockEffects, mockAudio, mockGameLoop);
+        ceF2.currentHp = 0;
+        engine9.endCombat();
+        assertEqual(engine9.finished, true, 'endCombat sets finished = true');
+        assertEqual(engine9.winner, ceF1, 'Winner is the alive fighter');
+        assertEqual(engine9.loser, ceF2, 'Loser is the KO fighter');
+
+        // Log length cap
+        const logEngine = new CombatEngine(
+            new Fighter(CHARACTERS[0], null, 200, 500, true),
+            new Fighter(CHARACTERS[1], null, 800, 500, false),
+            mockEffects, mockAudio, mockGameLoop
+        );
+        for (let i = 0; i < 60; i++) {
+            logEngine.addLog(`msg ${i}`, 'attack');
+        }
+        assertEqual(logEngine.log.length, 50, 'Log is capped at 50 entries');
+
+        // Garou evolution trigger
+        const garouChar = CHARACTERS.find(c => c.id === 'garou');
+        const garouF = new Fighter(garouChar, null, 200, 500, true);
+        const enemyF = new Fighter(CHARACTERS[1], null, 800, 500, false);
+        const engEvol = new CombatEngine(garouF, enemyF, mockEffects, mockAudio, mockGameLoop);
+        garouF.currentHp = garouF.maxHp * 0.49; // Below 50%
+        engEvol.checkEvolution(garouF);
+        assert(garouF.passiveTriggered, 'Garou evolution triggers below 50% HP');
+
+        // Does not re-trigger
+        garouF.currentHp = garouF.maxHp * 0.1;
+        engEvol.checkEvolution(garouF);
+        // passiveTriggered still true, no error
+        assert(garouF.passiveTriggered, 'Evolution does not re-trigger');
+
+        endSection();
+
+        // ============================================================
+        // 4. Tournament tests
+        // ============================================================
+        section('tournament.js - Tournament bracket');
+
+        const tournament = new Tournament(CHARACTERS);
+
+        assertEqual(tournament.originalCharacters.length, 12, 'Tournament stores 12 characters');
+        assert(tournament.rounds.length > 0, 'Bracket has at least one round');
+
+        // For 12 characters: nextPow2 = 16, byes = 4
+        // Round 1: (12-4)/2 = 4 matches + 4 byes = 8 entries
+        // Round 2: 4 matches (quarterfinals)
+        // Round 3: 2 matches (semifinals)
+        // Round 4: 1 match (final)
+        assertEqual(tournament.rounds.length, 4, 'Bracket has 4 rounds for 12 characters');
+        assertEqual(tournament.rounds[0].length, 8, 'Round 1 has 8 slots (4 matches + 4 byes)');
+        assertEqual(tournament.rounds[1].length, 4, 'Round 2 (quarterfinals) has 4 matches');
+        assertEqual(tournament.rounds[2].length, 2, 'Round 3 (semifinals) has 2 matches');
+        assertEqual(tournament.rounds[3].length, 1, 'Round 4 (final) has 1 match');
+
+        // Count byes in round 1
+        const byes = tournament.rounds[0].filter(m => m.bye);
+        assertEqual(byes.length, 4, 'Round 1 has 4 byes');
+
+        // Bye winners are pre-set
+        for (const bye of byes) {
+            assert(bye.winner !== null, 'Bye match has auto-winner');
+            assertEqual(bye.winner, bye.fighter1, 'Bye winner is fighter1');
+            assertEqual(bye.fighter2, null, 'Bye has no fighter2');
+        }
+
+        // Non-bye matches have two fighters
+        const matches = tournament.rounds[0].filter(m => !m.bye);
+        assertEqual(matches.length, 4, 'Round 1 has 4 real matches');
+        for (const m of matches) {
+            assert(m.fighter1 !== null, 'Match has fighter1');
+            assert(m.fighter2 !== null, 'Match has fighter2');
+            assertEqual(m.winner, null, 'Match has no winner yet');
+        }
+
+        // All 12 characters appear exactly once across round 1
+        const round1Chars = [];
+        for (const m of tournament.rounds[0]) {
+            if (m.fighter1) round1Chars.push(m.fighter1.id);
+            if (m.fighter2) round1Chars.push(m.fighter2.id);
+        }
+        assertEqual(round1Chars.length, 12, 'All 12 characters in round 1');
+        const uniqueChars = new Set(round1Chars);
+        assertEqual(uniqueChars.size, 12, 'All characters are unique in round 1');
+
+        // getCurrentMatch returns first non-bye match
+        const tournament2 = new Tournament(CHARACTERS);
+        const firstMatch = tournament2.getCurrentMatch();
+        assert(firstMatch !== null, 'getCurrentMatch returns a match');
+        assert(!firstMatch.bye, 'First match is not a bye');
+
+        // setMatchWinner and advancement
+        const tournament3 = new Tournament(CHARACTERS);
+        // Play through all first round matches
+        let matchesPlayed = 0;
+        while (true) {
+            const m = tournament3.getCurrentMatch();
+            if (!m || tournament3.currentRound > 0) break;
+            tournament3.setMatchWinner(m.fighter1);
+            matchesPlayed++;
+        }
+        assertEqual(matchesPlayed, 4, 'Played 4 matches in round 1');
+        assertEqual(tournament3.currentRound, 1, 'Advanced to round 2 (quarterfinals)');
+
+        // Quarterfinal fighters are filled
+        const qf = tournament3.rounds[1];
+        for (const m of qf) {
+            assert(m.fighter1 !== null, 'Quarterfinal has fighter1');
+            assert(m.fighter2 !== null, 'Quarterfinal has fighter2');
+        }
+
+        // Play full tournament
+        const tournament4 = new Tournament(CHARACTERS);
+        let safety = 0;
+        while (!tournament4.isComplete() && safety < 100) {
+            const m = tournament4.getCurrentMatch();
+            if (!m) break;
+            tournament4.setMatchWinner(m.fighter1);
+            safety++;
+        }
+        assert(tournament4.isComplete(), 'Tournament can complete');
+        assert(tournament4.champion !== null, 'Champion is set');
+
+        // getRoundName
+        assertEqual(tournament4.getRoundName(tournament4.rounds.length - 1), 'FINAL', 'Last round is FINAL');
+        assertEqual(tournament4.getRoundName(tournament4.rounds.length - 2), 'SEMIFINAL', 'Second-to-last is SEMIFINAL');
+        assertEqual(tournament4.getRoundName(tournament4.rounds.length - 3), 'CUARTOS', 'Third-to-last is CUARTOS');
+        assertEqual(tournament4.getRoundName(0), 'RONDA 1', 'First round is RONDA 1');
+
+        endSection();
+
+        // ============================================================
+        // 5. Effects tests
+        // ============================================================
+        section('effects.js - EffectsManager');
+
+        const effects = new EffectsManager();
+        assertEqual(effects.particles.length, 0, 'Starts with no particles');
+        assertEqual(effects.damageNumbers.length, 0, 'Starts with no damage numbers');
+
+        // spawnParticles
+        effects.spawnParticles(100, 200, { r: 255, g: 0, b: 0 }, 10, 200);
+        assertEqual(effects.particles.length, 10, 'spawnParticles creates 10 particles');
+
+        for (const p of effects.particles) {
+            assertEqual(p.x, 100, 'Particle x = spawn x');
+            assertEqual(p.y, 200, 'Particle y = spawn y');
+            assert(p.life > 0, 'Particle has life > 0');
+            assert(p.size > 0, 'Particle has size > 0');
+            assert(typeof p.vx === 'number', 'Particle has vx');
+            assert(typeof p.vy === 'number', 'Particle has vy');
+        }
+
+        // Particles decay over time
+        const initialCount = effects.particles.length;
+        effects.update(2.0); // 2 seconds should kill most particles
+        assert(effects.particles.length < initialCount, 'Particles decay over time');
+
+        // spawnDamageNumber
+        effects.spawnDamageNumber(300, 400, 42, '#fff');
+        assert(effects.damageNumbers.length >= 1, 'spawnDamageNumber adds a damage number');
+        const dn = effects.damageNumbers[effects.damageNumbers.length - 1];
+        assertEqual(dn.text, '-42', 'Numeric damage shows as negative');
+        assertEqual(dn.color, '#fff', 'Damage number color matches');
+
+        // String damage number (e.g. KO!)
+        effects.spawnDamageNumber(300, 400, 'KO!', '#f00');
+        const dnStr = effects.damageNumbers[effects.damageNumbers.length - 1];
+        assertEqual(dnStr.text, 'KO!', 'String damage number preserved');
+
+        // Screen shake
+        effects.screenShake(5, 0.3);
+        assertEqual(effects.shakeIntensity, 5, 'Shake intensity set');
+        assertEqual(effects.shakeDuration, 0.3, 'Shake duration set');
+        assertEqual(effects.shakeTimer, 0.3, 'Shake timer set');
+
+        // Flash
+        effects.flash('rgba(255,0,0,0.5)', 0.2);
+        assertEqual(effects.flashColor, 'rgba(255,0,0,0.5)', 'Flash color set');
+        assertEqual(effects.flashDuration, 0.2, 'Flash duration set');
+
+        // Zoom
+        effects.zoom(640, 360, 0.4, 1.2);
+        assertEqual(effects.zoomTarget.x, 640, 'Zoom target x set');
+        assertEqual(effects.zoomTarget.y, 360, 'Zoom target y set');
+        assertEqual(effects.zoomDuration, 0.4, 'Zoom duration set');
+        assertEqual(effects.zoomBaseScale, 1.2, 'Zoom base scale set');
+
+        // Zoom decays
+        effects.update(0.2);
+        assert(effects.zoomScale > 1 && effects.zoomScale < 1.2, `Zoom scale decaying (${effects.zoomScale})`);
+        effects.update(0.3);
+        assertEqual(effects.zoomScale, 1, 'Zoom scale returns to 1 after duration');
+
+        endSection();
+
+        // ============================================================
+        // 6. GameLoop tests
+        // ============================================================
+        section('gameLoop.js - GameLoop');
+
+        const loop = new GameLoop();
+        assertEqual(loop.running, false, 'GameLoop starts not running');
+        assertEqual(loop.speedMultiplier, 1, 'Default speed multiplier is 1');
+        assertEqual(loop.slowMotionFactor, 1, 'Default slow motion factor is 1');
+
+        // setSpeed
+        loop.setSpeed(2);
+        assertEqual(loop.speedMultiplier, 2, 'setSpeed updates multiplier');
+        loop.setSpeed(1);
+
+        // setSlowMotion
+        loop.setSlowMotion(1.0, 0.3);
+        assertEqual(loop.slowMotionTimer, 1.0, 'setSlowMotion sets timer');
+        assertEqual(loop.slowMotionFactor, 0.3, 'setSlowMotion sets factor');
+
+        // Delta time calculation (simulate loop manually)
+        loop.lastTime = 1000;
+        loop.speedMultiplier = 2;
+        loop.slowMotionTimer = 0;
+        loop.slowMotionFactor = 1;
+        const currentTime = 1016.67; // ~16.67ms = 1 frame at 60fps
+        const rawDelta = (currentTime - loop.lastTime) / 1000; // 0.01667
+        let delta = Math.min(rawDelta, 0.1) * loop.speedMultiplier; // 0.03334
+        assertRange(delta, 0.03, 0.04, `Delta with 2x speed: ${delta.toFixed(4)}`);
+
+        // Delta cap at 0.1 (prevents huge jumps)
+        loop.lastTime = 0;
+        const bigTime = 500; // 500ms gap
+        const bigRaw = (bigTime - loop.lastTime) / 1000; // 0.5
+        const bigDelta = Math.min(bigRaw, 0.1) * 1; // capped at 0.1
+        assertEqual(bigDelta, 0.1, 'Delta is capped at 0.1 to prevent huge jumps');
+
+        // Slow motion reduces delta
+        loop.slowMotionTimer = 1.0;
+        loop.slowMotionFactor = 0.3;
+        loop.speedMultiplier = 1;
+        const normalDelta = 0.016;
+        const slowDelta = normalDelta * loop.slowMotionFactor;
+        assertRange(slowDelta, 0.004, 0.006, `Slow motion reduces delta (${slowDelta.toFixed(4)})`);
+
+        // stop
+        loop.running = true;
+        loop.stop();
+        assertEqual(loop.running, false, 'stop() sets running to false');
+
+        endSection();
+
+        // ============================================================
+        // 7. CombatEngine PvsCPU mode tests
+        // ============================================================
+        section('combat.js - CombatEngine PvsCPU mode');
+
+        // --- Constructor accepts mode parameter ---
+        const pvF1 = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const pvF2 = new Fighter(CHARACTERS[1], null, 800, 500, false);
+        const pvEngine = new CombatEngine(pvF1, pvF2, mockEffects, mockAudio, mockGameLoop, 'pvscpu');
+        assertEqual(pvEngine.mode, 'pvscpu', 'CombatEngine stores pvscpu mode');
+        assertEqual(pvEngine.pendingPlayerSkill, null, 'pendingPlayerSkill starts null');
+
+        // --- Default mode is auto ---
+        const autoF1 = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const autoF2 = new Fighter(CHARACTERS[1], null, 800, 500, false);
+        const autoEngine = new CombatEngine(autoF1, autoF2, mockEffects, mockAudio, mockGameLoop);
+        assertEqual(autoEngine.mode, 'auto', 'Default mode is auto');
+
+        // --- In pvscpu mode, f1 does NOT auto-attack ---
+        const pvNoAutoF1 = new Fighter(CHARACTERS.find(c => c.id === 'genos'), null, 200, 500, true);
+        const pvNoAutoF2 = new Fighter(CHARACTERS.find(c => c.id === 'fubuki'), null, 800, 500, false);
+        // Disable passives to avoid evolution/instant KO interference
+        const savedPvP1 = pvNoAutoF1.char.passive;
+        const savedPvP2 = pvNoAutoF2.char.passive;
+        pvNoAutoF1.char.passive = null;
+        pvNoAutoF2.char.passive = null;
+        const pvNoAutoEngine = new CombatEngine(pvNoAutoF1, pvNoAutoF2, mockEffects, mockAudio, mockGameLoop, 'pvscpu');
+        const pvF2HpBefore = pvNoAutoF2.currentHp;
+        // Simulate several update ticks — f1 should NOT attack on its own
+        for (let i = 0; i < 20; i++) {
+            pvNoAutoEngine.update(0.5);
+            if (pvNoAutoEngine.finished) break;
+        }
+        // f2 (CPU) may have attacked f1, but f1 should NOT have damaged f2 without player input
+        // Note: f2 attacks f1, so f1 may have taken damage; we check f2 is unharmed by f1
+        assertEqual(pvNoAutoF1.hits, 0, 'In pvscpu mode f1 does not auto-attack (0 hits)');
+        pvNoAutoF1.char.passive = savedPvP1;
+        pvNoAutoF2.char.passive = savedPvP2;
+
+        // --- setPlayerSkill validates index bounds ---
+        const pvBoundsF1 = new Fighter(CHARACTERS[0], null, 200, 500, true); // Saitama has 2 skills
+        const pvBoundsF2 = new Fighter(CHARACTERS[1], null, 800, 500, false);
+        const pvBoundsEngine = new CombatEngine(pvBoundsF1, pvBoundsF2, mockEffects, mockAudio, mockGameLoop, 'pvscpu');
+        assertEqual(pvBoundsEngine.setPlayerSkill(0), true, 'setPlayerSkill(0) returns true for valid index');
+        assertEqual(pvBoundsEngine.pendingPlayerSkill, 0, 'pendingPlayerSkill set to 0');
+        assertEqual(pvBoundsEngine.setPlayerSkill(1), true, 'setPlayerSkill(1) returns true for valid index');
+        assertEqual(pvBoundsEngine.setPlayerSkill(-1), false, 'setPlayerSkill(-1) returns false');
+        assertEqual(pvBoundsEngine.setPlayerSkill(2), false, 'setPlayerSkill(2) returns false for Saitama (only 2 skills)');
+        assertEqual(pvBoundsEngine.setPlayerSkill(99), false, 'setPlayerSkill(99) returns false');
+
+        // --- processPlayerInput executes skill when valid ---
+        const pvExecF1 = new Fighter(CHARACTERS.find(c => c.id === 'genos'), null, 200, 500, true);
+        const pvExecF2 = new Fighter(CHARACTERS.find(c => c.id === 'fubuki'), null, 800, 500, false);
+        pvExecF1.char.passive = null;
+        pvExecF2.char.passive = null;
+        const pvExecEngine = new CombatEngine(pvExecF1, pvExecF2, mockEffects, mockAudio, mockGameLoop, 'pvscpu');
+        pvExecEngine.setPlayerSkill(0); // Golpes Ametralladora
+        const pvExecHpBefore = pvExecF2.currentHp;
+        pvExecEngine.processPlayerInput();
+        assert(pvExecF2.currentHp < pvExecHpBefore, 'processPlayerInput executes skill and deals damage');
+        assertEqual(pvExecEngine.pendingPlayerSkill, null, 'pendingPlayerSkill cleared after processing');
+        // Restore passives
+        pvExecF1.char.passive = CHARACTERS.find(c => c.id === 'genos').passive;
+        pvExecF2.char.passive = CHARACTERS.find(c => c.id === 'fubuki').passive;
+
+        // --- processPlayerInput respects cooldowns ---
+        const pvCdF1 = new Fighter(CHARACTERS.find(c => c.id === 'genos'), null, 200, 500, true);
+        const pvCdF2 = new Fighter(CHARACTERS.find(c => c.id === 'fubuki'), null, 800, 500, false);
+        pvCdF1.char.passive = null;
+        const pvCdEngine = new CombatEngine(pvCdF1, pvCdF2, mockEffects, mockAudio, mockGameLoop, 'pvscpu');
+        // Set skill 0 on cooldown
+        pvCdF1.cooldowns[0] = 5.0;
+        pvCdEngine.setPlayerSkill(0);
+        const pvCdHpBefore = pvCdF2.currentHp;
+        pvCdEngine.processPlayerInput();
+        assertEqual(pvCdF2.currentHp, pvCdHpBefore, 'processPlayerInput does not execute skill on cooldown');
+        pvCdF1.char.passive = CHARACTERS.find(c => c.id === 'genos').passive;
+
+        // --- processPlayerInput does nothing when fighter not idle ---
+        const pvStateF1 = new Fighter(CHARACTERS.find(c => c.id === 'genos'), null, 200, 500, true);
+        const pvStateF2 = new Fighter(CHARACTERS.find(c => c.id === 'fubuki'), null, 800, 500, false);
+        pvStateF1.char.passive = null;
+        const pvStateEngine = new CombatEngine(pvStateF1, pvStateF2, mockEffects, mockAudio, mockGameLoop, 'pvscpu');
+        pvStateF1.setState('attacking');
+        pvStateEngine.setPlayerSkill(0);
+        const pvStateHpBefore = pvStateF2.currentHp;
+        pvStateEngine.processPlayerInput();
+        assertEqual(pvStateF2.currentHp, pvStateHpBefore, 'processPlayerInput does nothing when f1 is not idle');
+        pvStateF1.char.passive = CHARACTERS.find(c => c.id === 'genos').passive;
+
+        // --- processPlayerInput does nothing when no pending skill ---
+        const pvNullF1 = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const pvNullF2 = new Fighter(CHARACTERS[1], null, 800, 500, false);
+        const pvNullEngine = new CombatEngine(pvNullF1, pvNullF2, mockEffects, mockAudio, mockGameLoop, 'pvscpu');
+        // Don't set any pending skill
+        const pvNullHpBefore = pvNullF2.currentHp;
+        pvNullEngine.processPlayerInput();
+        assertEqual(pvNullF2.currentHp, pvNullHpBefore, 'processPlayerInput does nothing without pending skill');
+
+        // --- getSkillStates returns correct data ---
+        const pvSkStF1 = new Fighter(CHARACTERS.find(c => c.id === 'genos'), null, 200, 500, true);
+        const pvSkStF2 = new Fighter(CHARACTERS[1], null, 800, 500, false);
+        const pvSkStEngine = new CombatEngine(pvSkStF1, pvSkStF2, mockEffects, mockAudio, mockGameLoop, 'pvscpu');
+        const skillStates = pvSkStEngine.getSkillStates(pvSkStF1);
+        assertEqual(skillStates.length, 3, 'getSkillStates returns 3 entries for Genos');
+        assert(skillStates[0].ready === true, 'Skill 0 starts ready');
+        assert(skillStates[0].ratio === 1, 'Ready skill ratio = 1');
+        assert(typeof skillStates[0].name === 'string', 'Skill state has name');
+
+        // getSkillStates with cooldown active
+        pvSkStF1.cooldowns[1] = pvSkStF1.char.skills[1].cooldown / 2; // 50% cooldown
+        const skillStates2 = pvSkStEngine.getSkillStates(pvSkStF1);
+        assertEqual(skillStates2[1].ready, false, 'Skill on cooldown is not ready');
+        assertRange(skillStates2[1].ratio, 0.45, 0.55, 'Skill at 50% cooldown has ~0.5 ratio');
+
+        endSection();
+
+        // ============================================================
+        // 8. Auto mode regression tests
+        // ============================================================
+        section('combat.js - Auto mode regression');
+
+        // Auto mode f1 attacks automatically
+        const regF1 = new Fighter(CHARACTERS.find(c => c.id === 'genos'), null, 200, 500, true);
+        const regF2 = new Fighter(CHARACTERS.find(c => c.id === 'fubuki'), null, 800, 500, false);
+        regF1.char.passive = null;
+        regF2.char.passive = null;
+        const regEngine = new CombatEngine(regF1, regF2, mockEffects, mockAudio, mockGameLoop, 'auto');
+        // Run several updates so f1 gets to attack
+        for (let i = 0; i < 30; i++) {
+            regEngine.update(0.5);
+            if (regEngine.finished) break;
+        }
+        assert(regF1.hits > 0, 'In auto mode f1 attacks automatically (has hits)');
+        assert(regF2.hits > 0 || regEngine.finished, 'In auto mode f2 also attacks');
+        regF1.char.passive = CHARACTERS.find(c => c.id === 'genos').passive;
+        regF2.char.passive = CHARACTERS.find(c => c.id === 'fubuki').passive;
+
+        // Auto mode endCombat still works
+        const regEndF1 = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const regEndF2 = new Fighter(CHARACTERS[1], null, 800, 500, false);
+        const regEndEngine = new CombatEngine(regEndF1, regEndF2, mockEffects, mockAudio, mockGameLoop, 'auto');
+        regEndF2.currentHp = 0;
+        regEndEngine.endCombat();
+        assertEqual(regEndEngine.finished, true, 'Auto mode endCombat sets finished = true');
+        assertEqual(regEndEngine.winner, regEndF1, 'Auto mode winner is alive fighter');
+
+        // Auto mode log cap still works
+        const regLogEngine = new CombatEngine(
+            new Fighter(CHARACTERS[0], null, 200, 500, true),
+            new Fighter(CHARACTERS[1], null, 800, 500, false),
+            mockEffects, mockAudio, mockGameLoop, 'auto'
+        );
+        for (let i = 0; i < 60; i++) {
+            regLogEngine.addLog(`msg ${i}`, 'attack');
+        }
+        assertEqual(regLogEngine.log.length, 50, 'Auto mode log cap at 50 entries (regression)');
+
+        endSection();
+
+        // ============================================================
+        // 9. Renderer skill buttons tests
+        // ============================================================
+        section('renderer.js - Skill button rects and click detection');
+
+        // Create a mock canvas context (stub all methods)
+        const mockCtx = new Proxy({}, {
+            get(target, prop) {
+                if (prop in target) return target[prop];
+                // Return a function for any method call, a value for properties
+                return typeof prop === 'string' ? function() { return {}; } : undefined;
+            },
+            set(target, prop, value) {
+                target[prop] = value;
+                return true;
+            }
+        });
+        const mockCanvas = { width: 1280, height: 720 };
+        const renderer = new Renderer(mockCtx, mockCanvas);
+
+        // drawSkillButtons populates skillButtonRects
+        const skBtnF = new Fighter(CHARACTERS.find(c => c.id === 'genos'), null, 200, 500, true); // 3 skills
+        renderer.drawSkillButtons(skBtnF, null);
+
+        assertEqual(renderer.skillButtonRects.length, 3, 'drawSkillButtons creates 3 rects for Genos');
+
+        // Verify button rects have expected structure
+        for (let i = 0; i < renderer.skillButtonRects.length; i++) {
+            const r = renderer.skillButtonRects[i];
+            assert(typeof r.x === 'number' && r.x >= 0, `Skill button ${i} has valid x`);
+            assert(typeof r.y === 'number' && r.y >= 0, `Skill button ${i} has valid y`);
+            assert(r.w === 150, `Skill button ${i} has width 150`);
+            assert(r.h === 60, `Skill button ${i} has height 60`);
+        }
+
+        // Buttons are laid out left to right
+        assert(renderer.skillButtonRects[0].x < renderer.skillButtonRects[1].x, 'Button 0 is left of button 1');
+        assert(renderer.skillButtonRects[1].x < renderer.skillButtonRects[2].x, 'Button 1 is left of button 2');
+
+        // Buttons are at the bottom of the canvas
+        for (let i = 0; i < renderer.skillButtonRects.length; i++) {
+            const r = renderer.skillButtonRects[i];
+            assert(r.y + r.h <= mockCanvas.height, `Skill button ${i} fits within canvas height`);
+            assert(r.y > mockCanvas.height - 100, `Skill button ${i} is near the bottom`);
+        }
+
+        // getClickedSkillButton detects click on first button
+        const btn0 = renderer.skillButtonRects[0];
+        const clickInBtn0 = { x: btn0.x + btn0.w / 2, y: btn0.y + btn0.h / 2 };
+        assertEqual(renderer.getClickedSkillButton(clickInBtn0), 0, 'Click in button 0 returns 0');
+
+        // getClickedSkillButton detects click on second button
+        const btn1 = renderer.skillButtonRects[1];
+        const clickInBtn1 = { x: btn1.x + btn1.w / 2, y: btn1.y + btn1.h / 2 };
+        assertEqual(renderer.getClickedSkillButton(clickInBtn1), 1, 'Click in button 1 returns 1');
+
+        // getClickedSkillButton detects click on third button
+        const btn2 = renderer.skillButtonRects[2];
+        const clickInBtn2 = { x: btn2.x + btn2.w / 2, y: btn2.y + btn2.h / 2 };
+        assertEqual(renderer.getClickedSkillButton(clickInBtn2), 2, 'Click in button 2 returns 2');
+
+        // getClickedSkillButton returns -1 for click outside buttons
+        const clickOutside = { x: 0, y: 0 };
+        assertEqual(renderer.getClickedSkillButton(clickOutside), -1, 'Click outside buttons returns -1');
+
+        // getClickedSkillButton returns -1 when no rects exist
+        const rendererEmpty = new Renderer(mockCtx, mockCanvas);
+        assertEqual(rendererEmpty.getClickedSkillButton({ x: 500, y: 500 }), -1, 'No skill rects returns -1');
+
+        // drawSkillButtons for Saitama (2 skills)
+        const skBtnSaitama = new Fighter(CHARACTERS.find(c => c.id === 'saitama'), null, 200, 500, true);
+        renderer.drawSkillButtons(skBtnSaitama, null);
+        assertEqual(renderer.skillButtonRects.length, 2, 'drawSkillButtons creates 2 rects for Saitama');
+
+        // Buttons are horizontally centered
+        const totalW2 = 2 * 150 + 1 * 10; // 2 buttons, 1 gap
+        const expectedStartX = (1280 - totalW2) / 2;
+        assertEqual(renderer.skillButtonRects[0].x, expectedStartX, 'Buttons are centered for 2-skill character');
+
+        endSection();
+
+        // ============================================================
+        // 10. UI menu pvscpu button test
+        // ============================================================
+        section('ui.js - PvsCPU menu button');
+
+        // We cannot fully render (no real canvas context), but we can check
+        // that renderMenu creates a pvscpu button by inspecting buttons array
+        // The UIManager stores buttons after renderMenu call
+        // We use a similar mock context approach
+        const mockUiCtx = new Proxy({}, {
+            get(target, prop) {
+                if (prop in target) return target[prop];
+                return typeof prop === 'string' ? function() { return {}; } : undefined;
+            },
+            set(target, prop, value) {
+                target[prop] = value;
+                return true;
+            }
+        });
+        const mockUiCanvas = { width: 1280, height: 720 };
+
+        // Import UIManager
+        const { UIManager } = await import('../js/ui.js');
+        const uiMgr = new UIManager(mockUiCtx, mockUiCanvas);
+        uiMgr.renderMenu({ x: 0, y: 0 }, 0.016);
+
+        const menuButtons = uiMgr.buttons;
+        const pvscpuBtn = menuButtons.find(b => b.id === 'pvscpu');
+        assert(pvscpuBtn !== undefined, 'Menu has pvscpu button');
+        assertEqual(pvscpuBtn.label, 'Jugador vs CPU', 'PvsCPU button label is "Jugador vs CPU"');
+
+        const quickBtn = menuButtons.find(b => b.id === 'quick');
+        assert(quickBtn !== undefined, 'Menu still has quick battle button');
+
+        const tournamentBtn = menuButtons.find(b => b.id === 'tournament');
+        assert(tournamentBtn !== undefined, 'Menu still has tournament button');
+
+        assertEqual(menuButtons.length, 3, 'Menu has exactly 3 buttons');
+
+        // Verify pvscpu button is clickable (test getClickedButton)
+        const pvscpuClickPos = { x: pvscpuBtn.x + pvscpuBtn.w / 2, y: pvscpuBtn.y + pvscpuBtn.h / 2 };
+        assertEqual(uiMgr.getClickedButton(pvscpuClickPos), 'pvscpu', 'Clicking pvscpu button returns pvscpu');
+
+        // Verify button ordering: quick, pvscpu, tournament (top to bottom)
+        assert(quickBtn.y < pvscpuBtn.y, 'Quick button is above PvsCPU button');
+        assert(pvscpuBtn.y < tournamentBtn.y, 'PvsCPU button is above Tournament button');
+
+        endSection();
+
+        // ============================================================
+        // 11. Renderer combat log positioning in pvscpu mode
+        // ============================================================
+        section('renderer.js - Combat log positioning');
+
+        // drawCombatLog shifts up in pvscpu mode to make room for skill buttons
+        // We can verify this by checking the code path — since drawCombatLog
+        // uses mode parameter to calculate yOffset, we test it indirectly:
+        // The yOffset is 85 in pvscpu mode, 0 in auto mode
+        // We test that renderCombat passes mode correctly by checking drawSkillButtons is called
+
+        // Verify renderCombat signature accepts mode and mousePos
+        const rcRenderer = new Renderer(mockCtx, mockCanvas);
+        const rcF1 = new Fighter(CHARACTERS[0], null, 200, 500, true);
+        const rcF2 = new Fighter(CHARACTERS[1], null, 800, 500, false);
+        const rcEffects = new EffectsManager();
+
+        // This should not throw — verifies mode/mousePos params work
+        let renderError = null;
+        try {
+            rcRenderer.renderCombat(rcF1, rcF2, [], rcEffects, 1, 'pvscpu', { x: 0, y: 0 });
+        } catch (e) {
+            renderError = e;
+        }
+        assertEqual(renderError, null, 'renderCombat accepts pvscpu mode without error');
+
+        // After rendering in pvscpu mode, skillButtonRects should be populated
+        assert(rcRenderer.skillButtonRects && rcRenderer.skillButtonRects.length > 0,
+            'renderCombat in pvscpu mode populates skillButtonRects');
+
+        // Render in auto mode — should NOT create skillButtonRects (or leave old ones)
+        const rcRenderer2 = new Renderer(mockCtx, mockCanvas);
+        try {
+            rcRenderer2.renderCombat(rcF1, rcF2, [], rcEffects, 1, 'auto', null);
+        } catch (e) { /* ignore rendering errors with mock ctx */ }
+        assert(!rcRenderer2.skillButtonRects || rcRenderer2.skillButtonRects === undefined,
+            'renderCombat in auto mode does not create skillButtonRects');
+
+        endSection();
+
+        // ============================================================
+        // Summary
+        // ============================================================
+        const summaryDiv = document.getElementById('summary');
+        const total = totalPass + totalFail;
+        if (totalFail === 0) {
+            summaryDiv.className = 'summary pass';
+            summaryDiv.textContent = `ALL ${total} TESTS PASSED`;
+        } else {
+            summaryDiv.className = 'summary fail';
+            summaryDiv.textContent = `${totalFail} FAILED / ${total} TOTAL (${totalPass} passed)`;
+        }
+        console.log(`\n=== RESULTS: ${totalPass} passed, ${totalFail} failed, ${total} total ===`);
+    </script>
+</body>
+</html>

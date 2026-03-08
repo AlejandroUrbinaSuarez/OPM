@@ -4,9 +4,10 @@ export class Renderer {
         this.canvas = canvas;
         this.W = canvas.width;
         this.H = canvas.height;
+        this.failedSkillFlash = null; // { index, timer }
     }
 
-    renderCombat(fighter1, fighter2, combatLog, effectsManager, speedMultiplier) {
+    renderCombat(fighter1, fighter2, combatLog, effectsManager, speedMultiplier, mode = 'auto', mousePos = null) {
         const ctx = this.ctx;
 
         ctx.save();
@@ -35,8 +36,15 @@ export class Renderer {
         // HUD (not affected by shake/zoom)
         this.drawHPBars(fighter1, fighter2);
         this.drawCooldowns(fighter1, fighter2);
-        this.drawCombatLog(combatLog);
-        this.drawSpeedButton(speedMultiplier);
+        this.drawCombatLog(combatLog, mode);
+        if (mode !== 'pvscpu') {
+            this.drawSpeedButton(speedMultiplier);
+        }
+
+        // Skill buttons for pvscpu mode
+        if (mode === 'pvscpu') {
+            this.drawSkillButtons(fighter1, mousePos);
+        }
 
         // Flash overlay (on top of everything)
         effectsManager.renderFlash(ctx, this.W, this.H);
@@ -197,12 +205,13 @@ export class Renderer {
         }
     }
 
-    drawCombatLog(log) {
+    drawCombatLog(log, mode = 'auto') {
         const ctx = this.ctx;
         const boxW = 500;
         const boxH = 110;
         const x = (this.W - boxW) / 2;
-        const y = this.H - boxH - 15;
+        const yOffset = mode === 'pvscpu' ? 85 : 0;
+        const y = this.H - boxH - 15 - yOffset;
 
         // Background
         ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
@@ -269,5 +278,109 @@ export class Renderer {
         if (!this.speedButtonRect) return false;
         const r = this.speedButtonRect;
         return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
+    }
+
+    drawSkillButtons(fighter, mousePos) {
+        const ctx = this.ctx;
+        const btnW = 150;
+        const btnH = 60;
+        const gap = 10;
+        const skills = fighter.char.skills;
+        const totalW = skills.length * btnW + (skills.length - 1) * gap;
+        const startX = (this.W - totalW) / 2;
+        const y = this.H - btnH - 10;
+
+        this.skillButtonRects = [];
+
+        // Update flash timer (~16ms per frame)
+        if (this.failedSkillFlash) {
+            this.failedSkillFlash.timer -= 0.016;
+            if (this.failedSkillFlash.timer <= 0) {
+                this.failedSkillFlash = null;
+            }
+        }
+
+        for (let i = 0; i < skills.length; i++) {
+            const skill = skills[i];
+            const cd = fighter.cooldowns[i];
+            const ready = cd <= 0;
+            const ratio = ready ? 1 : 1 - (cd / skill.cooldown);
+            const x = startX + i * (btnW + gap);
+
+            const rect = { x, y, w: btnW, h: btnH };
+            this.skillButtonRects.push(rect);
+
+            const hovered = mousePos && mousePos.x >= x && mousePos.x <= x + btnW &&
+                           mousePos.y >= y && mousePos.y <= y + btnH;
+
+            // Button background
+            if (ready) {
+                ctx.fillStyle = hovered ? 'rgba(50, 200, 80, 0.5)' : 'rgba(30, 150, 50, 0.4)';
+            } else {
+                ctx.fillStyle = 'rgba(60, 60, 60, 0.5)';
+            }
+            ctx.fillRect(x, y, btnW, btnH);
+
+            // Red flash overlay when clicking a skill on cooldown
+            if (this.failedSkillFlash && this.failedSkillFlash.index === i) {
+                const flashAlpha = this.failedSkillFlash.timer / 0.3;
+                ctx.fillStyle = `rgba(255, 40, 40, ${0.45 * flashAlpha})`;
+                ctx.fillRect(x, y, btnW, btnH);
+            }
+
+            // Border
+            if (ready) {
+                ctx.shadowColor = '#4f4';
+                ctx.shadowBlur = hovered ? 10 : 5;
+                ctx.strokeStyle = '#4f4';
+            } else if (this.failedSkillFlash && this.failedSkillFlash.index === i) {
+                ctx.strokeStyle = '#f44';
+            } else {
+                ctx.strokeStyle = '#555';
+            }
+            ctx.lineWidth = ready ? 2 : 1;
+            ctx.strokeRect(x, y, btnW, btnH);
+            ctx.shadowBlur = 0;
+
+            // Cooldown progress bar at bottom of button
+            if (!ready) {
+                const barH = 4;
+                const barY = y + btnH - barH - 2;
+                ctx.fillStyle = '#333';
+                ctx.fillRect(x + 4, barY, btnW - 8, barH);
+                ctx.fillStyle = '#888';
+                ctx.fillRect(x + 4, barY, (btnW - 8) * ratio, barH);
+            }
+
+            // Skill name
+            ctx.font = 'bold 12px "Segoe UI", Arial, sans-serif';
+            ctx.fillStyle = ready ? '#fff' : '#777';
+            ctx.textAlign = 'center';
+            const shortName = skill.name.length > 16 ? skill.name.substring(0, 14) + '..' : skill.name;
+            ctx.fillText(shortName, x + btnW / 2, y + 22);
+
+            // Key hint
+            ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
+            ctx.fillStyle = ready ? '#ffd700' : '#555';
+            ctx.fillText(`[${i + 1}]`, x + btnW / 2, y + 44);
+
+            ctx.textAlign = 'left';
+        }
+    }
+
+    triggerSkillFlash(index) {
+        this.failedSkillFlash = { index, timer: 0.3 };
+    }
+
+    getClickedSkillButton(mousePos) {
+        if (!this.skillButtonRects) return -1;
+        for (let i = 0; i < this.skillButtonRects.length; i++) {
+            const r = this.skillButtonRects[i];
+            if (mousePos.x >= r.x && mousePos.x <= r.x + r.w &&
+                mousePos.y >= r.y && mousePos.y <= r.y + r.h) {
+                return i;
+            }
+        }
+        return -1;
     }
 }

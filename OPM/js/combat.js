@@ -1,10 +1,11 @@
 export class CombatEngine {
-    constructor(fighter1, fighter2, effectsManager, audioManager, gameLoop) {
+    constructor(fighter1, fighter2, effectsManager, audioManager, gameLoop, mode = 'auto') {
         this.f1 = fighter1;
         this.f2 = fighter2;
         this.effects = effectsManager;
         this.audio = audioManager;
         this.gameLoop = gameLoop;
+        this.mode = mode;
         this.log = [];
         this.combatTime = 0;
         this.finished = false;
@@ -14,6 +15,7 @@ export class CombatEngine {
         this.koAnimationDone = false;
         this.actionQueue = [];
         this.actionDelay = 0;
+        this.pendingPlayerSkill = null;
     }
 
     update(delta) {
@@ -47,8 +49,12 @@ export class CombatEngine {
         this.checkEvolution(this.f1);
         this.checkEvolution(this.f2);
 
-        // AI for both fighters
-        this.tryAttack(this.f1, this.f2);
+        // AI for fighters (P1 uses player input in pvscpu mode)
+        if (this.mode === 'pvscpu') {
+            this.processPlayerInput();
+        } else {
+            this.tryAttack(this.f1, this.f2);
+        }
         this.tryAttack(this.f2, this.f1);
 
         // Update fighter animations
@@ -330,6 +336,26 @@ export class CombatEngine {
         this.effects.zoom(defCenter.x, defCenter.y, 0.6, 1.3);
 
         this.actionDelay = 0.5;
+    }
+
+    processPlayerInput() {
+        if (this.pendingPlayerSkill === null) return;
+        if (this.f1.state !== 'idle' || this.f1.currentHp <= 0) return;
+
+        const skillIdx = this.pendingPlayerSkill;
+        this.pendingPlayerSkill = null;
+
+        if (skillIdx < 0 || skillIdx >= this.f1.char.skills.length) return;
+        if (this.f1.cooldowns[skillIdx] > 0) return;
+
+        const skill = this.f1.char.skills[skillIdx];
+        this.executeSkill(this.f1, this.f2, skill, skillIdx);
+    }
+
+    setPlayerSkill(index) {
+        if (index < 0 || index >= this.f1.char.skills.length) return false;
+        this.pendingPlayerSkill = index;
+        return true;
     }
 
     endCombat() {
