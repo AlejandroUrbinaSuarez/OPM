@@ -1,6 +1,6 @@
 # One Punch Man — Auto Battle
 
-A browser-based auto-battle fighting game where CPU-controlled One Punch Man characters fight each other. Watch epic battles unfold automatically with cinematic effects, synthetic audio, and 12 unique fighters.
+A browser-based fighting game featuring 12 One Punch Man characters. Play manually against the CPU or watch epic auto-battles unfold with cinematic effects, synthetic audio, and unique fighter abilities.
 
 ## Quick Start
 
@@ -15,17 +15,17 @@ A browser-based auto-battle fighting game where CPU-controlled One Punch Man cha
    # Option C: VS Code Live Server extension
    ```
 2. Open `http://localhost:8000` in your browser
-3. Choose **Pelea Rapida** (1v1) or **Torneo** (elimination bracket)
+3. Choose **Pelea Rapida** (auto 1v1), **Jugador vs CPU** (manual control), or **Torneo** (elimination bracket)
 
 > Opening `index.html` directly via `file://` will not work due to CORS restrictions on ES modules.
 
 ## Game Modes
 
-**Pelea Rapida** — Select two characters. Left-click assigns Player 1, right-click assigns Player 2. Hit "Pelear!" and watch the CPU battle it out.
+**Pelea Rapida** — Select two characters. Left-click assigns Player 1, right-click assigns Player 2. Hit "Pelear!" and watch the CPU battle it out. Speed control (x1 / x2 / x4) available via the bottom-right button.
+
+**Jugador vs CPU** — Control Player 1 manually against a CPU opponent. Use keyboard keys `1`, `2`, `3` or click the skill buttons at the bottom of the screen to attack. Skills have cooldowns — a red flash indicates the skill isn't ready yet. Speed control is disabled for fair gameplay.
 
 **Torneo** — All 12 characters enter a random elimination bracket. Fights play automatically until a champion is crowned.
-
-Speed control (x1 / x2 / x4) is available during fights via the bottom-right button.
 
 ## Roster (12 Characters)
 
