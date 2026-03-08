@@ -1,0 +1,7 @@
+node_modules/
+img-personajes/
+package.json
+package-lock.json
+remove-checkerboard.js
+assets/characters/Bang_ml.png
+cap.png
